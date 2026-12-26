@@ -11,6 +11,7 @@ import { TiltFlyer } from '@/components/home/TiltFlyer';
 import { TiltCard } from '@/components/home/TiltCard';
 import { Countdown } from '@/components/home/Countdown';
 import { resolveHomeTexts } from '@/lib/home-texts';
+import { flyerSrc } from '@/lib/flyers';
 
 const tekno = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '700'], variable: '--font-tekno' });
 
@@ -133,7 +134,7 @@ export default async function Home() {
 
         <div className="order-1 lg:order-2 flex justify-center">
           {featured ? (
-            <TiltFlyer href={href(featured)} src={featured.flyer_url} title={featured.title} stamp={`${T.flyerStamp} · ${shortDate(featured.date)}`} emptyLabel={T.flyerEmpty} />
+            <TiltFlyer href={href(featured)} src={flyerSrc(featured.flyer_url)} title={featured.title} stamp={`${T.flyerStamp} · ${shortDate(featured.date)}`} emptyLabel={T.flyerEmpty} />
           ) : (
             <TiltFlyer href="/events" src={null} title={T.listEyebrow} stamp={T.badgeIdle} emptyLabel={T.flyerEmpty} />
           )}
@@ -173,7 +174,7 @@ export default async function Home() {
                       <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-transparent to-transparent z-10" />
                       {event.flyer_url && (
                         <Image
-                          src={event.flyer_url}
+                          src={flyerSrc(event.flyer_url)}
                           alt={event.title}
                           fill
                           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 export const dynamic = 'force-dynamic';
 import { Calendar, MapPin, Tag } from 'lucide-react';
+import { flyerSrc } from '@/lib/flyers';
 
 export default async function EventsFeed() {
   let events = [];
@@ -41,7 +42,7 @@ export default async function EventsFeed() {
               <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent z-10"></div>
               {event.flyer_url && (
                 <img 
-                  src={event.flyer_url} 
+                  src={flyerSrc(event.flyer_url)} 
                   alt={event.title}
                   className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500" 
                 />

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { Calendar, MapPin, Share2, MessageCircle, Mail, CheckCircle, XCircle, Download, ArrowLeft } from 'lucide-react';
 import { formatSavedAt, isTransientFailure, loadOffline, removeOffline, saveOffline } from '@/lib/offline-tickets';
+import { flyerSrc } from '@/lib/flyers';
 
 export default function PublicTicketPage({ params }: { params: { token: string } }) {
   const router = useRouter();
@@ -145,7 +146,7 @@ export default function PublicTicketPage({ params }: { params: { token: string }
       {/* Fondo desenfocado */}
       {ticket.event?.flyer_url && (
         <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
-          <img src={ticket.event.flyer_url} alt="" className="w-full h-full object-cover blur-3xl opacity-10 scale-110" />
+          <img src={flyerSrc(ticket.event.flyer_url)} alt="" className="w-full h-full object-cover blur-3xl opacity-10 scale-110" />
           <div className="absolute inset-0 bg-black/85" />
         </div>
       )}
@@ -195,7 +196,7 @@ export default function PublicTicketPage({ params }: { params: { token: string }
           <div className="p-5">
             <div className="flex items-start gap-3 mb-4">
               {ticket.event?.flyer_url && (
-                <img src={ticket.event.flyer_url} alt={ticket.event.title}
+                <img src={flyerSrc(ticket.event.flyer_url)} alt={ticket.event.title}
                   className="w-14 h-14 rounded-xl object-cover border border-zinc-800 shrink-0" />
               )}
               <div className="min-w-0">
