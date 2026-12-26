@@ -4,6 +4,7 @@ import { toJsonLd } from '@/lib/sanitize-html';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import EventDetailClient from './EventDetailClient';
+import { flyerAbsoluteUrl } from '@/lib/flyers';
 
 const API      = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3001';
 const SITE_URL = 'https://kasadelsol.co';
@@ -31,7 +32,7 @@ export async function generateMetadata(
   const description = event.seo_description || event.description?.slice(0, 160) || '';
   const slug        = event.seo_slug        || event.id;
   const canonical   = `${SITE_URL}/events/${slug}`;
-  const image       = event.flyer_url       || `${SITE_URL}/og-default.jpg`;
+  const image       = flyerAbsoluteUrl(event.flyer_url) || `${SITE_URL}/og-default.jpg`;
   const eventDate   = new Date(event.date);
 
   return {
@@ -69,7 +70,7 @@ export default async function EventPage({ params }: { params: { id: string } }) 
   const title     = event.seo_title       || `${event.title} | ${SITE_NAME}`;
   const desc      = event.seo_description || event.description?.slice(0, 160) || '';
   const canonical = `${SITE_URL}/events/${slug}`;
-  const image     = event.flyer_url       || `${SITE_URL}/og-default.jpg`;
+  const image     = flyerAbsoluteUrl(event.flyer_url) || `${SITE_URL}/og-default.jpg`;
   const startDate = new Date(event.date).toISOString();
 
   // Precio mínimo de los tickets para el schema (Google lo muestra en los resultados)

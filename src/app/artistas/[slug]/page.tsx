@@ -7,6 +7,7 @@ import { ArrowLeft, Calendar, ExternalLink, MapPin, Music, Pin } from 'lucide-re
 import MediaEmbed from '@/components/artists/MediaEmbed';
 import { linkLabel, mediaEmbed, safeExternalUrl } from '@/lib/embeds';
 import { toJsonLd } from '@/lib/sanitize-html';
+import { flyerSrc } from '@/lib/flyers';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,7 +70,7 @@ function EventRow({ e }: { e: ArtistEvent }) {
         <div className="w-14 h-14 rounded-lg overflow-hidden bg-zinc-900 shrink-0 flex items-center justify-center">
           {e.flyer_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={e.flyer_url} alt="" loading="lazy" className="w-full h-full object-cover" />
+            <img src={flyerSrc(e.flyer_url)} alt="" loading="lazy" className="w-full h-full object-cover" />
           ) : (
             <Calendar className="w-5 h-5 text-zinc-700" />
           )}

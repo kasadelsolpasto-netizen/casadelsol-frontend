@@ -13,6 +13,7 @@ import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { discountedTotal } from '@/lib/promoter-tiers';
 import { usePromoDiscount } from '@/lib/use-promo-discount';
 import { sortStages } from '@/lib/sale-stage';
+import { flyerSrc } from '@/lib/flyers';
 
 export default function EventDetailClient({ params }: { params: { id: string } }) {
   const router = useRouter();
@@ -262,7 +263,7 @@ export default function EventDetailClient({ params }: { params: { id: string } }
       {/* Hero */}
       <div className="relative w-full min-h-[60vh] border-b border-zinc-800 flex items-center justify-center p-6 md:p-12 overflow-hidden">
         <div className="absolute inset-0 z-0 overflow-hidden">
-          {event.flyer_url && <Image src={event.flyer_url} alt="background" fill priority sizes="100vw" className="object-cover blur-3xl opacity-30 transform scale-125" />}
+          {event.flyer_url && <Image src={flyerSrc(event.flyer_url)} alt="background" fill priority sizes="100vw" className="object-cover blur-3xl opacity-30 transform scale-125" />}
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-transparent" />
         </div>
 
@@ -291,7 +292,7 @@ export default function EventDetailClient({ params }: { params: { id: string } }
               
               <div className="relative w-full h-full rounded-xl overflow-hidden bg-black z-10 group/carousel">
                 {(() => {
-                  const mediaUrls = [event.flyer_url, ...(event.media_urls || [])].filter(Boolean);
+                  const mediaUrls = [flyerSrc(event.flyer_url), ...(event.media_urls || [])].filter(Boolean);
                   
                   return (
                     <>
