@@ -57,7 +57,7 @@ export default async function EventsFeed() {
               <div className="space-y-2 mb-6">
                 <div className="flex items-center text-sm text-zinc-400 gap-2">
                   <Calendar className="w-4 h-4 text-neon-purple" />
-                  <span>{new Date(event.date).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                  <span>{new Date(event.date).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', year: 'numeric' })}</span>
                 </div>
                 <div className="flex items-center text-sm text-zinc-400 gap-2">
                   <MapPin className="w-4 h-4 text-neon-purple" />
