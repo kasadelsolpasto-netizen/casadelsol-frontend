@@ -1,6 +1,7 @@
 // SERVER COMPONENT — sin "use client"
 // Genera <title>, <meta>, Open Graph y JSON-LD desde los campos SEO del post
 import { toJsonLd } from '@/lib/sanitize-html';
+import { postImageAbsoluteUrl } from '@/lib/post-images';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import PostDetailClient from './PostDetailClient';
@@ -32,7 +33,7 @@ export async function generateMetadata(
   const description = post.seo_description || post.content?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || '';
   const slug        = post.seo_slug        || post.id;
   const canonical   = `${SITE_URL}/posts/${slug}`;
-  const image       = post.cover_url       || `${SITE_URL}/og-default.jpg`;
+  const image       = postImageAbsoluteUrl(post.cover_url) || `${SITE_URL}/og-default.jpg`;
 
   return {
     title,
@@ -71,7 +72,7 @@ export default async function PostDetailPage({ params }: { params: { id: string 
   const title       = post.seo_title       || `${post.title} | ${SITE_NAME}`;
   const description = post.seo_description || post.content?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || '';
   const canonical   = `${SITE_URL}/posts/${slug}`;
-  const image       = post.cover_url       || `${SITE_URL}/og-default.jpg`;
+  const image       = postImageAbsoluteUrl(post.cover_url) || `${SITE_URL}/og-default.jpg`;
 
   const jsonLd = {
     '@context': 'https://schema.org',

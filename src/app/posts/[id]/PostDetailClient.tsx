@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { sanitizeHtml } from '@/lib/sanitize-html';
+import { withOwnImages } from '@/lib/post-images';
 import { ArrowLeft, Loader2, Calendar, Megaphone, FileText, MessageSquare, Music } from 'lucide-react';
 
 const TYPE_META: Record<string, { label: string; Icon: any; tag: string }> = {
@@ -78,7 +79,7 @@ export default function PostDetailClient({ post }: { post: any }) {
       <div className="relative w-full">
         {post.cover_url ? (
           <div className="relative h-[55vh] overflow-hidden">
-            <img src={post.cover_url} alt={post.title} className="w-full h-full object-cover" />
+            <img src={withOwnImages(post.cover_url)} alt={post.title} className="w-full h-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-[#050505]/60 to-transparent" />
             <div className="absolute inset-0 bg-gradient-to-b from-[#050505]/20 to-transparent" />
           </div>
@@ -116,7 +117,7 @@ export default function PostDetailClient({ post }: { post: any }) {
         </h1>
 
         {/* Contenido HTML enriquecido */}
-        <div className="post-content" dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content) }} />
+        <div className="post-content" dangerouslySetInnerHTML={{ __html: sanitizeHtml(withOwnImages(post.content)) }} />
 
         {/* Galería */}
         {post.media_urls?.length > 0 && (
@@ -127,7 +128,7 @@ export default function PostDetailClient({ post }: { post: any }) {
               post.media_urls.length === 2 ? 'grid-cols-2' :
               'grid-cols-2 md:grid-cols-3'
             }`}>
-              {post.media_urls.map((url: string, i: number) => (
+              {post.media_urls.map(withOwnImages).map((url: string, i: number) => (
                 <a key={i} href={url} target="_blank" rel="noreferrer"
                   className="rounded-2xl overflow-hidden aspect-square hover:opacity-90 transition-opacity block">
                   <img src={url} alt="" className="w-full h-full object-cover hover:scale-105 transition-transform duration-700" />
