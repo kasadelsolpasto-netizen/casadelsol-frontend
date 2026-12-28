@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { excerptHtml } from '@/lib/sanitize-html';
+import { withOwnImages } from '@/lib/post-images';
 import { Loader2, Megaphone, FileText, MessageSquare, Music, Pin, ArrowRight } from 'lucide-react';
 
 const TYPE_META: Record<string, { label: string; Icon: any; accent: string; tag: string }> = {
@@ -162,7 +163,7 @@ export default function PostsFeedPage() {
                   </div>
                   {post.cover_url && (
                     <div className="mx-4 mb-4 rounded-2xl overflow-hidden h-52">
-                      <img src={post.cover_url} alt="" className="w-full h-full object-cover" />
+                      <img src={withOwnImages(post.cover_url)} alt="" className="w-full h-full object-cover" />
                     </div>
                   )}
                   <div className="px-6 pb-6">
@@ -189,7 +190,7 @@ export default function PostsFeedPage() {
                   style={{ animationDelay: `${i * 50}ms` }}>
                   {post.cover_url && (
                     <Link href={`/posts/${post.seo_slug || post.id}`} className="w-full sm:w-48 h-40 sm:h-auto shrink-0 overflow-hidden block">
-                      <img src={post.cover_url} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+                      <img src={withOwnImages(post.cover_url)} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
                     </Link>
                   )}
                   <div className="p-6 flex flex-col flex-1 min-w-0">

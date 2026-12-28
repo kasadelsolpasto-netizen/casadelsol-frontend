@@ -10,7 +10,7 @@ export type HomeTextKey =
   | 'heroEyebrow' | 'heroLine1' | 'heroLine2' | 'heroAccent'
   | 'soundOn' | 'soundOff' | 'soundHintIdle' | 'soundHintPointer' | 'soundHintTilt' | 'dockIdle' | 'dockPlaying'
   | 'nextLabel' | 'buyButton' | 'soldOutButton' | 'soldOutLabel' | 'priceFrom'
-  | 'listEyebrow' | 'listEmpty' | 'cardButton'
+  | 'listEmpty'
   | 'feedEyebrow' | 'feedTitle' | 'feedAccent' | 'feedSeeAll' | 'feedMore'
   | 'flyerStamp' | 'flyerEmpty'
   | 'footer';
@@ -59,14 +59,12 @@ export const HOME_TEXT_GROUPS: HomeTextGroup[] = [
       { key: 'soldOutButton', label: 'Botón si está agotado', fallback: 'Ver evento' },
       { key: 'flyerStamp', label: 'Sello del flyer (antes de la fecha)', fallback: 'rec' },
       { key: 'flyerEmpty', label: 'Flyer sin imagen', fallback: '// no signal' },
+      { key: 'listEmpty', label: 'Sin eventos publicados', fallback: '// sin fechas anunciadas — stay tuned' },
     ],
   },
   {
-    title: 'Portada · Cartelera y feed',
+    title: 'Portada · Feed y pie de página',
     fields: [
-      { key: 'listEyebrow', label: 'Antetítulo de la cartelera', fallback: '// cartelera' },
-      { key: 'listEmpty', label: 'Cartelera vacía', fallback: '// sin fechas anunciadas — stay tuned' },
-      { key: 'cardButton', label: 'Botón de cada evento', fallback: 'Ver detalles' },
       { key: 'feedEyebrow', label: 'Antetítulo del feed', fallback: '// transmisión' },
       { key: 'feedTitle', label: 'Título del feed', fallback: 'Del' },
       { key: 'feedAccent', label: 'Título del feed · palabra en degradé', fallback: 'Feed' },

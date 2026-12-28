@@ -472,17 +472,6 @@ export default function SettingsPage() {
                             rows={3}
                           />
                         </div>
-                        <div className="space-y-2">
-                          <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400">Título de la cartelera</label>
-                          <input
-                            type="text"
-                            value={homeTitle}
-                            onChange={e => setHomeTitle(e.target.value)}
-                            className="w-full bg-black border border-zinc-700 rounded-xl py-3 px-4 text-white focus:border-neon-green focus:ring-1 focus:ring-neon-green outline-none text-sm transition-all"
-                            placeholder='Próximos <span class="text-neon-green">Eventos</span>'
-                          />
-                          <p className="text-[10px] text-zinc-500">Puedes usar código HTML como &lt;span class="text-neon-green"&gt; para dar color verde a una palabra específica.</p>
-                        </div>
                       </div>
 
                       {HOME_TEXT_GROUPS.map((group) => (
