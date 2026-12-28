@@ -14,12 +14,15 @@ export function TiltFlyer({
   title,
   stamp,
   emptyLabel = "// no signal",
+  compact = false,
 }: {
   href: string;
   src?: string | null;
   title: string;
   stamp: string;
   emptyLabel?: string;
+  /** Tamaño reducido, para mostrar varios afiches juntos: ocupa el ancho de quien lo contiene. */
+  compact?: boolean;
 }) {
   const ref = useRef<HTMLAnchorElement>(null);
 
@@ -42,7 +45,7 @@ export function TiltFlyer({
   );
 
   return (
-    <div className="flyer-stage w-[min(72vw,300px)] sm:w-full sm:max-w-[420px] lg:w-[min(38vw,500px)] lg:max-w-none">
+    <div className={`flyer-stage ${compact ? 'flyer-compact w-full' : 'w-[min(72vw,300px)] sm:w-full sm:max-w-[420px] lg:w-[min(38vw,500px)] lg:max-w-none'}`}>
       <Link
         ref={ref}
         href={href}
@@ -65,7 +68,7 @@ export function TiltFlyer({
               alt={title}
               fill
               priority
-              sizes="(max-width: 640px) 400px, (max-width: 1024px) 460px, 500px"
+              sizes={compact ? "(max-width: 640px) 50vw, 300px" : "(max-width: 640px) 400px, (max-width: 1024px) 460px, 500px"}
               className="object-cover"
             />
           ) : (
@@ -82,7 +85,7 @@ export function TiltFlyer({
         {cube("tr")}
         {cube("bl")}
         {cube("br")}
-        <span className="flyer-stamp absolute -bottom-4 left-1/2 whitespace-nowrap rounded-full border border-neon-green/60 bg-black/85 px-4 py-1.5 font-mono text-[10px] uppercase tracking-[0.3em] text-neon-green shadow-[0_0_20px_rgba(57,255,20,0.35)]">
+        <span className={`flyer-stamp absolute left-1/2 whitespace-nowrap rounded-full border border-neon-green/60 bg-black/85 font-mono text-[10px] uppercase text-neon-green shadow-[0_0_20px_rgba(57,255,20,0.35)] ${compact ? '-bottom-3 px-3 py-1 tracking-[0.15em]' : '-bottom-4 px-4 py-1.5 tracking-[0.3em]'}`}>
           <span className="inline-block w-1.5 h-1.5 mr-2 rounded-full bg-[#ff2a2a] shadow-[0_0_6px_#ff2a2a] animate-pulse align-middle" />
           {stamp}
         </span>

@@ -10,8 +10,10 @@ import { SoundDeck } from '@/components/home/SoundDeck';
 import { TiltFlyer } from '@/components/home/TiltFlyer';
 import { TiltCard } from '@/components/home/TiltCard';
 import { Countdown } from '@/components/home/Countdown';
+import { HeroLineup } from '@/components/home/HeroLineup';
 import { resolveHomeTexts } from '@/lib/home-texts';
 import { flyerSrc } from '@/lib/flyers';
+import { pickHeroEvents } from '@/lib/hero-events';
 
 const tekno = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '700'], variable: '--font-tekno' });
 
@@ -65,12 +67,17 @@ export default async function Home() {
     console.error('Error fetching home data:', error);
   }
 
-  const sorted = [...events].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  const upcoming = sorted.filter((e) => new Date(e.date).getTime() > Date.now() - 12 * 3600 * 1000);
-  const featured = (upcoming.length > 0 ? upcoming : sorted)[0];
+  const heroEvents = pickHeroEvents(events);
+  const anyOnSale = heroEvents.some((e) => ticketInfo(e).onSale);
+  // Con un solo evento, la portada lo destaca en grande; con varios, salen todos en la primera pantalla.
+  const isLineup = heroEvents.length > 1;
+  const featured = isLineup ? null : heroEvents[0];
   const featuredInfo = featured ? ticketInfo(featured) : null;
   const href = (e: any) => `/events/${e.seo_slug || e.id}`;
   const T = resolveHomeTexts(brandConfig.homeTexts);
+  const when = (iso: string) =>
+    `${fmt(iso, { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmt(iso, { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+  const priceLabel = (info: ReturnType<typeof ticketInfo>) => (info.soldOut ? T.soldOutLabel : `${T.priceFrom} ${cop(info.minPrice)}`);
 
   const defaultTitle = 'Próximos <span class="text-white drop-shadow-[0_0_15px_rgba(57,255,20,0.8)] [text-shadow:0_0_20px_#39ff14]">Eventos</span>';
   const defaultDesc = 'Navega por la cartelera de música electrónica oficial. Asegura tu entrada y vive la rave antes del Sold Out.';
@@ -80,13 +87,13 @@ export default async function Home() {
       <RaveScene />
 
       {/* ── HERO 3D ─────────────────────────────────────────── */}
-      <section className="relative isolate max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-16 grid lg:grid-cols-[minmax(0,1fr)_auto] gap-12 lg:gap-16 items-center lg:min-h-[calc(100dvh-8rem)]">
+      <section className={`relative isolate max-w-7xl mx-auto px-4 sm:px-6 pb-16 grid gap-12 items-center lg:min-h-[calc(100dvh-8rem)] ${isLineup ? 'pt-8 lg:gap-12' : 'pt-8 sm:pt-12 lg:gap-16'} ${heroEvents.length > 3 ? '' : 'lg:grid-cols-[minmax(0,1fr)_auto]'}`}>
         <div className="hero-scrim" aria-hidden="true" />
-        <div className="flex flex-col gap-7 min-w-0 order-2 lg:order-1">
+        <div className={`flex flex-col gap-7 min-w-0 order-2 ${heroEvents.length > 3 ? '' : 'lg:order-1'}`}>
           <div className="flex flex-wrap gap-2 font-mono text-[10px] sm:text-xs uppercase tracking-[0.2em]">
             <span className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-black/60 backdrop-blur px-3 py-1.5 text-zinc-300">
-              <span className={`w-1.5 h-1.5 rounded-full ${featuredInfo?.onSale ? 'bg-[#ff2a2a] shadow-[0_0_6px_#ff2a2a] animate-pulse' : 'bg-zinc-500'}`} />
-              {featuredInfo?.onSale ? T.badgeOnSale : T.badgeIdle}
+              <span className={`w-1.5 h-1.5 rounded-full ${anyOnSale ? 'bg-[#ff2a2a] shadow-[0_0_6px_#ff2a2a] animate-pulse' : 'bg-zinc-500'}`} />
+              {anyOnSale ? T.badgeOnSale : T.badgeIdle}
             </span>
             <span className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-black/60 backdrop-blur px-3 py-1.5 text-zinc-400">
               {T.badgeTag}
@@ -95,7 +102,7 @@ export default async function Home() {
 
           <div className="title-stage">
             <p className="font-mono text-[10px] sm:text-xs uppercase tracking-[0.4em] text-neon-purple mb-3">{T.heroEyebrow}</p>
-            <h1 className="title-3d text-[15vw] sm:text-7xl xl:text-[7.5rem] font-black uppercase leading-[0.85] tracking-tight text-white">
+            <h1 className={`title-3d text-[15vw] sm:text-7xl ${isLineup ? 'xl:text-8xl' : 'xl:text-[7.5rem]'} font-black uppercase leading-[0.85] tracking-tight text-white`}>
               {T.heroLine1}<br />{T.heroLine2} <span className="text-neon-green">{T.heroAccent}</span>
             </h1>
           </div>
@@ -116,9 +123,9 @@ export default async function Home() {
                 <div className="flex-1 min-w-0">
                   <h2 className="text-xl sm:text-2xl font-bold uppercase tracking-wider text-white leading-tight break-words">{featured.title}</h2>
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-zinc-400">
-                    <span className="inline-flex items-center gap-2"><Calendar className="w-4 h-4 text-neon-purple" />{fmt(featured.date, { weekday: 'short', day: 'numeric', month: 'short' })} · {fmt(featured.date, { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+                    <span className="inline-flex items-center gap-2"><Calendar className="w-4 h-4 text-neon-purple" />{when(featured.date)}</span>
                     {featured.venue && <span className="inline-flex items-center gap-2 min-w-0"><MapPin className="w-4 h-4 text-neon-purple shrink-0" /><span className="truncate">{featured.venue}</span></span>}
-                    <span className="inline-flex items-center gap-2"><Tag className="w-4 h-4 text-neon-green" /><span className="font-semibold text-zinc-200">{featuredInfo.soldOut ? T.soldOutLabel : `${T.priceFrom} ${cop(featuredInfo.minPrice)}`}</span></span>
+                    <span className="inline-flex items-center gap-2"><Tag className="w-4 h-4 text-neon-green" /><span className="font-semibold text-zinc-200">{priceLabel(featuredInfo)}</span></span>
                   </div>
                 </div>
                 <Link
@@ -132,8 +139,28 @@ export default async function Home() {
           )}
         </div>
 
-        <div className="order-1 lg:order-2 flex justify-center">
-          {featured ? (
+        <div className={`order-1 flex justify-center min-w-0 ${heroEvents.length > 3 ? '' : 'lg:order-2'}`}>
+          {isLineup ? (
+            <HeroLineup
+              liveLabel={T.dockPlaying}
+              emptyLabel={T.flyerEmpty}
+              items={heroEvents.map((e) => {
+                const info = ticketInfo(e);
+                return {
+                  id: e.id,
+                  href: href(e),
+                  src: flyerSrc(e.flyer_url),
+                  title: e.title,
+                  date: e.date,
+                  when: when(e.date),
+                  venue: e.venue,
+                  price: priceLabel(info),
+                  stamp: shortDate(e.date),
+                  button: info.soldOut ? T.soldOutButton : T.buyButton,
+                };
+              })}
+            />
+          ) : featured ? (
             <TiltFlyer href={href(featured)} src={flyerSrc(featured.flyer_url)} title={featured.title} stamp={`${T.flyerStamp} · ${shortDate(featured.date)}`} emptyLabel={T.flyerEmpty} />
           ) : (
             <TiltFlyer href="/events" src={null} title={T.listEyebrow} stamp={T.badgeIdle} emptyLabel={T.flyerEmpty} />
@@ -201,7 +228,7 @@ export default async function Home() {
                         </div>
                         <div className="flex items-center text-sm text-zinc-400 gap-3">
                           <Tag className="w-4 h-4 text-neon-green" />
-                          <span className="font-semibold text-zinc-200">{info.soldOut ? T.soldOutLabel : `${T.priceFrom} ${cop(info.minPrice)}`}</span>
+                          <span className="font-semibold text-zinc-200">{priceLabel(info)}</span>
                         </div>
                       </div>
                       <div className="w-full text-center py-3 border border-zinc-700 rounded-lg text-[10px] uppercase tracking-[0.2em] font-black text-zinc-300 group-hover:bg-neon-green group-hover:text-black group-hover:border-neon-green group-hover:shadow-[0_0_15px_rgba(57,255,20,0.5)] transition-all flex justify-center items-center gap-2">

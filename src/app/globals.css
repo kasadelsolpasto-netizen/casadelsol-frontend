@@ -308,6 +308,33 @@ body {
 }
 .flyer-3d:hover .flyer-glare, .tilt-card:hover .tilt-glare { opacity: 1; }
 
+/* Varios eventos en la primera pantalla: todos los afiches juntos y a la vista */
+.lineup { display: flex; flex-wrap: wrap; justify-content: center; gap: 2rem 1rem; width: 100%; }
+.lineup-card { width: calc(50% - .5rem); max-width: 300px; }
+@media (min-width: 640px) {
+  .lineup { column-gap: 1.5rem; }
+  .lineup-card { width: calc(50% - .75rem); }
+  .lineup:not([data-count="2"]) .lineup-card { width: calc(33.333% - 1rem); }
+}
+/* En computador el ancho también depende del alto de la ventana, para que el botón de compra no quede cortado */
+@media (min-width: 1024px) {
+  .lineup { width: auto; }
+  .lineup-card { width: max(190px, min(23vw, 300px, (100dvh - 25rem) * .8)); }
+  .lineup:not([data-count="2"]) .lineup-card { width: max(170px, min(17vw, 230px, (100dvh - 25rem) * .8)); }
+}
+.flyer-compact .corner-cube { width: 26px; height: 26px; --lift: calc(5px + var(--viz-half) * 3px); --depth: calc(16px + var(--viz-half) * 5px); }
+.flyer-compact .corner-cube i { transform: translateZ(calc(var(--i) * -1px)); }
+.flyer-compact .corner-cube.tl i { border-top-width: 6px; border-left-width: 6px; }
+.flyer-compact .corner-cube.tr i { border-top-width: 6px; border-right-width: 6px; }
+.flyer-compact .corner-cube.bl i { border-bottom-width: 6px; border-left-width: 6px; }
+.flyer-compact .corner-cube.br i { border-bottom-width: 6px; border-right-width: 6px; }
+.flyer-compact .flyer-stamp { transform: translateX(-50%) translateZ(30px); }
+@media (max-width: 640px) {
+  .flyer-compact .corner-cube { width: 20px; height: 20px; --lift: 2px; --depth: 10px; }
+}
+/* Los datos quedan sobre las llamas: sombra oscura para que se lean siempre */
+.lineup-info { text-shadow: 0 0 3px #000, 0 0 8px #000, 0 0 14px #000; }
+
 /* Tarjetas inclinables */
 .tilt-card {
   transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
