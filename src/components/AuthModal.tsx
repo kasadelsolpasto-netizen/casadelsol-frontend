@@ -29,7 +29,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }: AuthModalProps
         const resReg = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/auth/register`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, email, password_hash: password })
+          body: JSON.stringify({ name, email, password })
         });
         if (!resReg.ok) throw new Error('Error al registrar usuario. Verifica tus datos o el email ya existe.');
       }

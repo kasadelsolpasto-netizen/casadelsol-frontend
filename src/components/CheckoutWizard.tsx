@@ -210,7 +210,7 @@ export default function CheckoutWizard({
             'Content-Type': 'application/json',
             'recaptcha-token': recaptchaToken
           },
-          body: JSON.stringify({ name: authName, email: authEmail, password_hash: authPassword, hp })
+          body: JSON.stringify({ name: authName, email: authEmail, password: authPassword, hp })
         });
         if (!r.ok) throw new Error('El email ya existe o los datos son inválidos.');
       }
