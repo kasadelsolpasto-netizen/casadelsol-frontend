@@ -14,6 +14,7 @@ import { resolveHomeTexts } from '@/lib/home-texts';
 import { flyerSrc } from '@/lib/flyers';
 import { pickHeroEvents } from '@/lib/hero-events';
 import { withOwnImages } from '@/lib/post-images';
+import { singlesFirst } from '@/lib/ticket-pack';
 
 const tekno = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '700'], variable: '--font-tekno' });
 
@@ -43,7 +44,7 @@ function ticketInfo(event: any) {
     if (t.sale_end && new Date(t.sale_end) < now) return false;
     return true;
   });
-  const pool = active.length > 0 ? active : all;
+  const pool = singlesFirst<any>(active.length > 0 ? active : all);
   const minPrice = pool.length > 0 ? Math.min(...pool.map((t: any) => t.price)) : 0;
   const soldOut = all.length > 0 && all.every((t: any) => t.available <= 0);
   return { minPrice, onSale: active.length > 0, soldOut };

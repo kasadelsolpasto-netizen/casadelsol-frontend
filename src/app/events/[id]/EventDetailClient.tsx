@@ -13,6 +13,7 @@ import { WhatsAppButton } from '@/components/WhatsAppButton';
 import { discountedTotal } from '@/lib/promoter-tiers';
 import { usePromoDiscount } from '@/lib/use-promo-discount';
 import { sortStages } from '@/lib/sale-stage';
+import { packSize, sellable } from '@/lib/ticket-pack';
 import { flyerSrc } from '@/lib/flyers';
 
 export default function EventDetailClient({ params }: { params: { id: string } }) {
@@ -448,7 +449,10 @@ export default function EventDetailClient({ params }: { params: { id: string } }
                 const now = new Date();
                 const isStarted = !ticket.sale_start || new Date(ticket.sale_start) <= now;
                 const isEnded = ticket.sale_end && new Date(ticket.sale_end) <= now;
-                const isAvailable = ticket.available > 0;
+                const pack = packSize(ticket); // 4 en «Combo 4 entradas»; 1 en una etapa normal
+                const isAvailable = sellable(ticket) > 0;
+                // El combo ya trae su rebaja: el descuento del promotor no se le suma.
+                const ticketPromo = promo && ticket.price > 0 && ticket.kind !== 'PRIVATE' && pack === 1 ? promo : null;
                 const canBuy = isAvailable && isStarted && !isEnded;
                 const isSelected = selectedTicket?.id === ticket.id;
 
@@ -492,10 +496,16 @@ export default function EventDetailClient({ params }: { params: { id: string } }
                            ticket.hide_stock ? (ticket.available > 20 ? 'Disponible ahora' : `¡Últimas ${ticket.available} entradas!`) : 
                            `${ticket.available} disponibles`}
                         </p>
+                        {pack > 1 && canBuy && (
+                          <p className="text-xs mt-1 font-bold text-zinc-300">
+                            {pack} entradas, cada una con su QR
+                            {ticket.sale_end && ` · hasta el ${new Date(ticket.sale_end).toLocaleString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}`}
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         <div className="text-right">
-                          {promo && canBuy && ticket.price > 0 && ticket.kind !== 'PRIVATE' && (
+                          {ticketPromo && canBuy && (
                             <span className="block text-xs font-bold text-zinc-500 line-through">
                               {Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(ticket.price)}
                             </span>
@@ -504,11 +514,11 @@ export default function EventDetailClient({ params }: { params: { id: string } }
                             {ticket.price === 0
                               ? 'GRATIS'
                               : Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(
-                                  promo && canBuy && ticket.kind !== 'PRIVATE' ? discountedTotal(ticket.price, promo.perc, 1) : ticket.price
+                                  ticketPromo && canBuy ? discountedTotal(ticket.price, ticketPromo.perc, 1) : ticket.price * pack
                                 )}
                           </span>
-                          {promo && canBuy && ticket.price > 0 && ticket.kind !== 'PRIVATE' && (
-                            <span className="block text-[9px] font-black text-neon-purple uppercase tracking-widest">-{promo.perc}% con tu enlace</span>
+                          {ticketPromo && canBuy && (
+                            <span className="block text-[9px] font-black text-neon-purple uppercase tracking-widest">-{ticketPromo.perc}% con tu enlace</span>
                           )}
                         </div>
                         {canBuy && (

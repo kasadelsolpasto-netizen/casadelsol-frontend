@@ -2,6 +2,7 @@ import Link from 'next/link';
 export const dynamic = 'force-dynamic';
 import { Calendar, MapPin, Tag } from 'lucide-react';
 import { flyerSrc } from '@/lib/flyers';
+import { singlesFirst } from '@/lib/ticket-pack';
 
 export default async function EventsFeed() {
   let events = [];
@@ -32,7 +33,7 @@ export default async function EventsFeed() {
               if (t.sale_end && new Date(t.sale_end) < now) return false;
               return true;
             });
-            const ticketsToUse = activeTickets.length > 0 ? activeTickets : (event.ticket_types || []);
+            const ticketsToUse = singlesFirst<any>(activeTickets.length > 0 ? activeTickets : (event.ticket_types || []));
             const minPrice = ticketsToUse.length > 0
               ? Math.min(...ticketsToUse.map((t: any) => t.price))
               : 0;
