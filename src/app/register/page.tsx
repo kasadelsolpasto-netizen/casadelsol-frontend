@@ -57,7 +57,7 @@ function RegisterContent() {
           'Content-Type': 'application/json',
           'recaptcha-token': recaptchaToken
         },
-        body: JSON.stringify({ name, email, password_hash: password, hp })
+        body: JSON.stringify({ name, email, password, hp })
       });
 
       if (res.ok) {
