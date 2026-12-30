@@ -26,9 +26,9 @@ type DniStatus =
   | { type: 'idle' }
   | { type: 'loading' }
   | { type: 'admitted'; name: string; ticket: string; dni: string; courtesyKind?: 'PERSONAL' | 'LIBRE' | null }
-  | { type: 'already_used'; message: string }
-  | { type: 'not_found'; message: string }
-  | { type: 'error'; message: string };
+  | { type: 'already_used'; message: string; usedAt?: string; usedBy?: string }
+  | { type: 'not_found'; message: string; dni: string }
+  | { type: 'error'; message: string; canRetry?: boolean };
 
 type Mode = 'qr' | 'taquilla';
 type NetState = { state: 'checking' | 'ok' | 'slow' | 'down'; ms?: number; dbDown?: boolean };
@@ -89,7 +89,7 @@ function StatusStrip({ net, sessionExpired }: { net: NetState; sessionExpired: b
 }
 
 /** Tema de Halloween: fantasma al entrar y "ándate feo" al rechazar. Solo decora; no cambia nada de la validación. Poner en false para quitarlo. */
-const HALLOWEEN_MODE = true;
+const HALLOWEEN_MODE = false;
 
 export default function ScannerPage() {
   const [mode, setMode] = useState<Mode>('qr');
@@ -125,6 +125,10 @@ export default function ScannerPage() {
   const [dniInput, setDniInput] = useState('');
   const [dniStatus, setDniStatus] = useState<DniStatus>({ type: 'idle' });
   const dniInputRef = useRef<HTMLInputElement>(null);
+  const dniBusyRef = useRef(false);               // evita enviar dos veces la misma búsqueda (doble Enter / Enter + botón)
+  const dniTimerRef = useRef<any>(null);          // temporizador que limpia el resultado: se cancela al hacer otra búsqueda
+  const scanTimerRef = useRef<any>(null);         // temporizador que limpia el resultado del QR
+  const [dniOpen, setDniOpen] = useState(false); // hoja de "buscar por cédula" abierta sobre el escáner QR
 
   // ── Salud de la conexión (también mantiene despierto el servidor de Render) ──
   useEffect(() => {
@@ -389,10 +393,15 @@ export default function ScannerPage() {
 
   const finishScan = (sticky: boolean) => {
     if (sticky) return; // errores de conexión/sesión: se quedan en pantalla hasta REINTENTAR o CERRAR
-    setTimeout(() => { cooldownRef.current = false; setStatus({ type: 'idle' }); }, 4000);
+    clearTimeout(scanTimerRef.current);
+    scanTimerRef.current = setTimeout(() => { cooldownRef.current = false; setStatus({ type: 'idle' }); }, 4000);
   };
 
-  const closeStatus = () => { cooldownRef.current = false; setStatus({ type: 'idle' }); };
+  // Cierra el resultado (también se usa al tocar la tarjeta para seguir con la fila sin esperar).
+  const closeStatus = () => { clearTimeout(scanTimerRef.current); cooldownRef.current = false; setStatus({ type: 'idle' }); };
+
+  const openDniSheet = () => { clearTimeout(scanTimerRef.current); cooldownRef.current = true; setStatus({ type: 'idle' }); setDniStatus({ type: 'idle' }); setDniOpen(true); };
+  const closeDniSheet = () => { clearTimeout(dniTimerRef.current); setDniOpen(false); setDniStatus({ type: 'idle' }); setDniInput(''); cooldownRef.current = false; };
 
   const retryLast = () => {
     const last = lastScanRef.current;
@@ -408,7 +417,7 @@ export default function ScannerPage() {
     }
     if (scannerRef.current) return;
     import('html5-qrcode').then(({ Html5QrcodeScanner }) => {
-      const scanner = new Html5QrcodeScanner('qr-reader', { fps: 10, qrbox: { width: 250, height: 250 }, rememberLastUsedCamera: true, supportedScanTypes: [0] }, false);
+      const scanner = new Html5QrcodeScanner('qr-reader', { fps: 10, qrbox: { width: 250, height: 250 }, rememberLastUsedCamera: true, showTorchButtonIfSupported: true, supportedScanTypes: [0] }, false);
       scannerRef.current = scanner;
       scanner.render((decodedText: string) => {
         if (cooldownRef.current) return;
@@ -441,11 +450,17 @@ export default function ScannerPage() {
     finally { setTaqSaving(false); }
   };
 
+  const activeEvent = events.find(e => e.id === activeEventId);
+
   const handleDniSearch = async () => {
     const dni = dniInput.trim();
-    if (!dni) return;
+    if (dni.length < 6) { setDniStatus({ type: 'error', message: 'Escribe la cédula completa (mínimo 6 números).' }); return; }
+    if (dniBusyRef.current) return; // ya hay una búsqueda en curso: un segundo envío quemaría la entrada dos veces
+    dniBusyRef.current = true;
+    clearTimeout(dniTimerRef.current);
     setDniStatus({ type: 'loading' });
-    let conclusive = true;
+    let clearInput = false; // solo se borra la cédula cuando la persona ya quedó resuelta (entró o ya había entrado)
+    let keepOnScreen = false; // los errores se quedan hasta que el staff los toque
     try {
       const r = await postScan({
         url: `${API}/qrs/scan-by-dni`,
@@ -456,24 +471,126 @@ export default function ScannerPage() {
       });
       if (r.kind === 'session_expired') setSessionExpired(true);
       if (r.kind === 'ok') {
+        vibrate(120);
+        clearInput = true;
         setDniStatus({ type: 'admitted', name: r.data.attendee_name || 'Asistente', ticket: r.data.ticket_type?.name || 'Entrada', dni: r.data.attendee_dni || dni, courtesyKind: (r.data as any)?.courtesy_kind ?? null });
       } else if (r.kind === 'already_used') {
-        setDniStatus({ type: 'already_used', message: r.message || 'Entrada ya utilizada.' });
+        vibrate([200, 100, 200]);
+        clearInput = true;
+        setDniStatus({ type: 'already_used', message: r.message || 'Entrada ya utilizada.', usedAt: r.usedAt, usedBy: r.usedBy });
       } else if (r.kind === 'invalid' || r.kind === 'wrong_event') {
-        setDniStatus({ type: 'not_found', message: r.message || 'No encontrado.' });
+        vibrate([200, 100, 200]);
+        // La cédula se queda escrita: lo más común es un número mal tecleado y así se corrige sin escribir todo de nuevo.
+        setDniStatus({ type: 'not_found', message: r.message || 'No encontrado.', dni });
+        setTimeout(() => dniInputRef.current?.select(), 50);
       } else {
-        conclusive = false; // la cédula queda escrita para volver a intentar
-        setDniStatus({ type: 'error', message: problemText(r) });
+        vibrate([300, 100, 300, 100, 300]);
+        keepOnScreen = true;
+        const lostConnection = r.kind === 'network' || r.kind === 'server_error';
+        setDniStatus({
+          type: 'error',
+          canRetry: r.kind !== 'forbidden' && r.kind !== 'session_expired',
+          message: lostConnection
+            ? 'La señal falló. PUEDE que la entrada ya haya quedado registrada. Pulsa REINTENTAR: si dice "ya utilizada hace instantes", es la misma persona; déjala pasar.'
+            : problemText(r),
+        });
       }
     } catch {
-      conclusive = false;
-      setDniStatus({ type: 'error', message: 'Algo falló. Intenta de nuevo (la cédula sigue escrita).' });
+      keepOnScreen = true;
+      vibrate([300, 100, 300, 100, 300]);
+      setDniStatus({ type: 'error', canRetry: true, message: 'Algo falló. PUEDE que la entrada ya haya quedado registrada. Pulsa REINTENTAR: si dice "ya utilizada hace instantes", es la misma persona; déjala pasar.' });
+    } finally {
+      dniBusyRef.current = false;
     }
-    if (conclusive) setDniInput('');
-    setTimeout(() => { setDniStatus({ type: 'idle' }); dniInputRef.current?.focus(); }, conclusive ? 6000 : 9000);
+    if (clearInput) setDniInput('');
+    if (!keepOnScreen) {
+      dniTimerRef.current = setTimeout(() => { setDniStatus({ type: 'idle' }); dniInputRef.current?.focus(); }, clearInput ? 8000 : 12000);
+    }
   };
 
-  const activeEvent = events.find(e => e.id === activeEventId);
+  // Toca el resultado para descartarlo y seguir con la siguiente persona.
+  const dismissDni = () => { clearTimeout(dniTimerRef.current); setDniStatus({ type: 'idle' }); dniInputRef.current?.focus(); };
+
+  // Bloque de búsqueda por cédula: se usa dentro de Taquilla y en la hoja que se abre desde el escáner QR.
+  const dniPanel = (
+    <div className="bg-zinc-900/80 border border-zinc-700 rounded-2xl p-5">
+      <div className="flex items-center gap-2 mb-1">
+        <CreditCard className="w-5 h-5 text-neon-green" />
+        <h2 className="text-base font-black uppercase tracking-widest text-white">Buscar por cédula</h2>
+      </div>
+      {activeEvent?.title && <p className="text-zinc-400 text-xs font-bold uppercase tracking-wide mb-4 break-words">Evento: {activeEvent.title}</p>}
+      <div className="flex gap-2">
+        <input ref={dniInputRef} type="tel" inputMode="numeric" pattern="[0-9]*" enterKeyHint="search" autoFocus={dniOpen}
+          placeholder="Número de cédula" value={dniInput}
+          onChange={e => { setDniInput(e.target.value.replace(/\D/g, '')); if (dniStatus.type !== 'loading') setDniStatus({ type: 'idle' }); }}
+          onKeyDown={e => { if (e.key === 'Enter') handleDniSearch(); }}
+          className="flex-1 min-w-0 bg-black border border-zinc-700 rounded-xl px-4 py-4 text-2xl font-black text-white outline-none focus:border-neon-green tracking-widest font-mono"
+          autoComplete="off" />
+        <button onClick={handleDniSearch} disabled={dniInput.trim().length < 6 || dniStatus.type === 'loading'}
+          className="bg-neon-green text-black font-black px-4 min-h-[56px] rounded-xl hover:bg-neon-green/80 transition-colors disabled:opacity-40 active:scale-95 flex items-center gap-2">
+          {dniStatus.type === 'loading' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" />}
+          <span className="text-sm uppercase tracking-wide">Buscar</span>
+        </button>
+      </div>
+      {dniStatus.type === 'loading' && (
+        <div className="mt-3 p-5 rounded-2xl border-2 border-neon-purple/50 bg-neon-purple/10 flex flex-col items-center gap-2">
+          <Loader2 className="w-8 h-8 animate-spin text-neon-purple" />
+          <p className="text-neon-purple font-black text-sm uppercase tracking-widest">Buscando…</p>
+          <p className="text-zinc-400 text-xs text-center">Si el servidor estaba dormido puede tardar un poco. No toques de nuevo.</p>
+        </div>
+      )}
+      {dniStatus.type === 'admitted' && (
+        <button type="button" onClick={dismissDni} className="mt-3 w-full text-center p-5 rounded-2xl border-4 border-neon-green bg-neon-green animate-in zoom-in-95 duration-200 flex flex-col items-center gap-2">
+          <CheckCircle className="w-12 h-12 text-black" />
+          <p className="text-black font-black text-3xl uppercase tracking-tight break-words">{dniStatus.name}</p>
+          <p className="text-black/80 font-bold text-sm">{dniStatus.ticket}</p>
+          <p className="text-black/80 font-mono text-xs">CC {dniStatus.dni}</p>
+          {dniStatus.courtesyKind === 'PERSONAL' && (
+            <p className="bg-black/80 text-white font-black text-xs uppercase tracking-widest px-3 py-1.5 rounded-lg">Cortesía personal · verifica la cédula</p>
+          )}
+          {dniStatus.courtesyKind === 'LIBRE' && (
+            <p className="bg-black/60 text-white font-black text-xs uppercase tracking-widest px-3 py-1.5 rounded-lg">Cortesía libre</p>
+          )}
+          <p className="text-black font-black text-xl mt-1">ADELANTE · ENTRADA REGISTRADA</p>
+          <p className="text-black/70 text-[11px] font-bold uppercase tracking-widest">Toca para continuar</p>
+        </button>
+      )}
+      {dniStatus.type === 'already_used' && (
+        <button type="button" onClick={dismissDni} className="mt-3 w-full text-center p-5 rounded-2xl border-4 border-red-600 bg-red-600 animate-in zoom-in-95 duration-200 flex flex-col items-center gap-2">
+          <ShieldAlert className="w-12 h-12 text-white" />
+          <p className="text-white font-black text-2xl uppercase">YA ENTRÓ</p>
+          {(dniStatus.usedAt || dniStatus.usedBy) && (
+            <p className="text-white font-bold text-base uppercase tracking-wide">
+              {[sinceText(dniStatus.usedAt), dniStatus.usedBy ? `por ${dniStatus.usedBy}` : ''].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          <p className="text-white/90 text-sm font-bold">{dniStatus.message}</p>
+          <p className="text-white/80 text-[11px] font-bold uppercase tracking-widest">Toca para continuar</p>
+        </button>
+      )}
+      {dniStatus.type === 'not_found' && (
+        <button type="button" onClick={dismissDni} className="mt-3 w-full text-center p-5 rounded-2xl border-4 border-orange-500 bg-orange-500/20 animate-in zoom-in-95 duration-200 flex flex-col items-center gap-2">
+          <XCircle className="w-12 h-12 text-orange-400" />
+          <p className="text-orange-400 font-black text-xl uppercase break-words">NO HAY ENTRADA CON LA CÉDULA {dniStatus.dni}</p>
+          <p className="text-zinc-200 text-sm">Revisa que los números estén bien: la cédula sigue escrita, corrígela y busca de nuevo. Si están bien, pídele el QR o mándalo a Taquilla.</p>
+          {activeEvent?.title && <p className="text-zinc-400 text-xs">Estás en: {activeEvent.title}. Si es el evento equivocado, cámbialo arriba.</p>}
+        </button>
+      )}
+      {dniStatus.type === 'error' && (
+        <div className="mt-3 p-5 rounded-2xl border-4 border-amber-400 bg-amber-400/20 animate-in zoom-in-95 duration-200 flex flex-col items-center gap-3">
+          <WifiOff className="w-12 h-12 text-amber-400" />
+          <p className="text-amber-400 font-black text-xl uppercase text-center">NO SE PUDO VERIFICAR</p>
+          <p className="text-zinc-200 text-sm text-center">{dniStatus.message}</p>
+          <div className="w-full flex gap-3">
+            {dniStatus.canRetry && (
+              <button onClick={handleDniSearch} className="flex-1 min-h-[48px] flex items-center justify-center gap-2 bg-amber-400 text-black font-black uppercase tracking-widest rounded-xl active:scale-95"><RefreshCw className="w-5 h-5" /> Reintentar</button>
+            )}
+            <button onClick={dismissDni} className="flex-1 min-h-[48px] bg-white/80 text-black font-black uppercase tracking-widest rounded-xl active:scale-95">Cerrar</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   // ══════════════════════════════════════════════════════════════
   // PANTALLA DE SELECCIÓN DE EVENTO (si no hay evento activo)
@@ -553,8 +670,8 @@ export default function ScannerPage() {
 
             {/* Tabs QR / Taquilla */}
             <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-xl p-1 shrink-0">
-              <button onClick={() => setMode('qr')} className={`flex items-center gap-1.5 py-2 px-3 rounded-lg text-xs font-black uppercase transition-all ${mode === 'qr' ? 'bg-neon-green text-black' : 'text-zinc-500'}`}><QrCode className="w-3.5 h-3.5" /> QR</button>
-              <button onClick={() => setMode('taquilla')} className={`flex items-center gap-1.5 py-2 px-3 rounded-lg text-xs font-black uppercase transition-all ${mode === 'taquilla' ? 'bg-orange-500 text-white' : 'text-zinc-500'}`}><DoorOpen className="w-3.5 h-3.5" /> Taquilla</button>
+              <button onClick={() => setMode('qr')} className={`flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-black uppercase transition-all ${mode === 'qr' ? 'bg-neon-green text-black' : 'text-zinc-500'}`}><QrCode className="w-3.5 h-3.5" /> QR</button>
+              <button onClick={() => setMode('taquilla')} className={`flex items-center gap-1.5 min-h-[44px] px-3 rounded-lg text-xs font-black uppercase transition-all ${mode === 'taquilla' ? 'bg-orange-500 text-white' : 'text-zinc-500'}`}><DoorOpen className="w-3.5 h-3.5" /> Taquilla</button>
             </div>
           </div>
         </div>
@@ -563,14 +680,18 @@ export default function ScannerPage() {
         {/* ── Modo QR ── */}
         {mode === 'qr' && (
           <div className="flex-1 flex flex-col items-center px-4 py-4 max-w-md mx-auto w-full">
-            <div className="w-full rounded-2xl overflow-hidden border-2 border-zinc-800 bg-black relative mb-6">
+            <div className="w-full rounded-2xl overflow-hidden border-2 border-zinc-800 bg-black relative mb-3">
               <div id="qr-reader" ref={scannerDivRef} className="w-full" />
             </div>
+            <button onClick={openDniSheet}
+              className="w-full min-h-[56px] mb-4 flex items-center justify-center gap-2 rounded-2xl border-2 border-neon-green/60 bg-neon-green/10 text-neon-green font-black uppercase tracking-widest text-sm active:scale-95">
+              <CreditCard className="w-5 h-5" /> ¿No lee el QR? Buscar por cédula
+            </button>
             <div className="w-full">
               {status.type === 'idle' && (
                 <div className="w-full p-5 rounded-2xl border border-zinc-800 bg-black/40 flex flex-col items-center justify-center gap-2 min-h-[100px]">
-                  <span className="text-zinc-600 uppercase text-xs font-bold animate-pulse">Esperando código…</span>
-                  <span className="text-zinc-700 text-[10px] font-bold uppercase tracking-widest text-center">
+                  <span className="text-zinc-400 uppercase text-xs font-bold animate-pulse">Esperando código…</span>
+                  <span className="text-zinc-500 text-[11px] font-bold uppercase tracking-widest text-center">
                     Entradas · pases de usuario · pedidos de barra
                   </span>
                 </div>
@@ -582,7 +703,7 @@ export default function ScannerPage() {
                 </div>
               )}
               {(status.type === 'admitted' || status.type === 'shop_success') && (
-                <div className="w-full p-10 rounded-[3rem] border-8 border-neon-green bg-neon-green shadow-[0_0_100px_rgba(57,255,20,0.5)] flex flex-col items-center gap-4 animate-in zoom-in-95 duration-200">
+                <div onClick={closeStatus} className="w-full p-10 rounded-[3rem] border-8 border-neon-green bg-neon-green shadow-[0_0_100px_rgba(57,255,20,0.5)] flex flex-col items-center gap-4 animate-in zoom-in-95 duration-200 cursor-pointer">
                   {HALLOWEEN_MODE ? (
                     <div className="w-24 h-24 rounded-full bg-black flex items-center justify-center"><span aria-hidden="true" className="text-6xl animate-bounce">👻</span></div>
                   ) : (
@@ -608,11 +729,11 @@ export default function ScannerPage() {
                 </div>
               )}
               {(status.type === 'shop_error' || status.type === 'already_used' || status.type === 'invalid') && (
-                <div className="w-full p-10 rounded-[3rem] border-8 border-red-600 bg-red-600 shadow-[0_0_100px_rgba(220,38,38,0.5)] flex flex-col items-center gap-4 animate-in zoom-in-95 duration-200">
+                <div onClick={closeStatus} className="w-full p-10 rounded-[3rem] border-8 border-red-600 bg-red-600 shadow-[0_0_100px_rgba(220,38,38,0.5)] flex flex-col items-center gap-4 animate-in zoom-in-95 duration-200 cursor-pointer">
                   <div className="w-24 h-24 rounded-full bg-white flex items-center justify-center"><ShieldAlert className="w-16 h-16 text-red-600" /></div>
                   {HALLOWEEN_MODE && <p aria-hidden="true" className="font-black uppercase tracking-widest text-white text-2xl italic text-center animate-pulse">💀 ¡Ándate feo! 💀</p>}
-                  <h2 className="font-black uppercase tracking-tighter text-white text-4xl italic text-center">
-                    {status.type === 'already_used' ? 'YA QUEMADO' : status.message}
+                  <h2 className="font-black uppercase tracking-tighter text-white text-3xl italic text-center break-words max-w-full">
+                    {status.type === 'already_used' ? 'YA ENTRÓ' : (status.message || 'QR NO VÁLIDO')}
                   </h2>
                   {status.type === 'already_used' && (status.usedAt || status.usedBy) && (
                     <p className="text-white/90 font-bold text-sm uppercase tracking-wide text-center">
@@ -622,11 +743,11 @@ export default function ScannerPage() {
                 </div>
               )}
               {status.type === 'wrong_event' && (
-                <div className="w-full p-10 rounded-[3rem] border-8 border-orange-500 bg-orange-500 shadow-[0_0_100px_rgba(249,115,22,0.5)] flex flex-col items-center gap-4 animate-in zoom-in-95 duration-200">
+                <div onClick={closeStatus} className="w-full p-10 rounded-[3rem] border-8 border-orange-500 bg-orange-500 shadow-[0_0_100px_rgba(249,115,22,0.5)] flex flex-col items-center gap-4 animate-in zoom-in-95 duration-200 cursor-pointer">
                   <div className="w-24 h-24 rounded-full bg-white flex items-center justify-center"><XCircle className="w-16 h-16 text-orange-500" /></div>
                   {HALLOWEEN_MODE && <p aria-hidden="true" className="font-black uppercase tracking-widest text-white text-2xl italic text-center animate-pulse">💀 ¡Ándate feo! 💀</p>}
                   <h2 className="font-black uppercase tracking-tighter text-white text-3xl italic text-center">EVENTO INCORRECTO</h2>
-                  <p className="text-white/90 font-bold text-sm text-center">Esta entrada es de otro evento.</p>
+                  <p className="text-white/90 font-bold text-sm text-center">Esta entrada es de otro evento.{activeEvent?.title ? ` Estás en: ${activeEvent.title}. Si es el evento equivocado, cámbialo arriba.` : ''}</p>
                 </div>
               )}
               {status.type === 'problem' && (
@@ -662,65 +783,24 @@ export default function ScannerPage() {
           </div>
         )}
 
+
+        {/* ── Hoja: buscar por cédula (se abre desde el escáner QR; la cámara queda en pausa detrás) ── */}
+        {dniOpen && (
+          <div className="fixed inset-0 z-40 bg-[#050505] overflow-y-auto">
+            <div className="max-w-md mx-auto p-4 flex flex-col gap-4">
+              <button onClick={closeDniSheet} className="self-start flex items-center gap-2 min-h-[48px] text-zinc-200 font-black uppercase tracking-widest text-sm">
+                <ArrowLeft className="w-5 h-5" /> Volver al QR
+              </button>
+              {dniPanel}
+            </div>
+          </div>
+        )}
+
         {/* ── Modo Taquilla ── */}
         {mode === 'taquilla' && (
           <div className="p-4 max-w-md mx-auto w-full flex flex-col gap-5">
 
-            {/* VERIFICAR POR CÉDULA */}
-            <div className="bg-zinc-900/80 border border-zinc-700 rounded-2xl p-5">
-              <div className="flex items-center gap-2 mb-4">
-                <CreditCard className="w-5 h-5 text-neon-green" />
-                <h2 className="text-base font-black uppercase tracking-widest text-white">Verificar por Cédula</h2>
-              </div>
-              <div className="flex gap-2">
-                <input ref={dniInputRef} type="tel" inputMode="numeric" pattern="[0-9]*"
-                  placeholder="Número de cédula" value={dniInput}
-                  onChange={e => { setDniInput(e.target.value.replace(/\D/g, '')); setDniStatus({ type: 'idle' }); }}
-                  onKeyDown={e => { if (e.key === 'Enter') handleDniSearch(); }}
-                  className="flex-1 bg-black border border-zinc-700 rounded-xl px-4 py-4 text-2xl font-black text-white outline-none focus:border-neon-green tracking-widest font-mono"
-                  autoComplete="off" />
-                <button onClick={handleDniSearch} disabled={!dniInput.trim() || dniStatus.type === 'loading'}
-                  className="bg-neon-green text-black font-black px-5 rounded-xl hover:bg-neon-green/80 transition-colors disabled:opacity-40 active:scale-95 flex items-center">
-                  {dniStatus.type === 'loading' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" />}
-                </button>
-              </div>
-              {dniStatus.type === 'admitted' && (
-                <div className="mt-3 p-5 rounded-2xl border-4 border-neon-green bg-neon-green animate-in zoom-in-95 duration-200 flex flex-col items-center gap-2">
-                  <CheckCircle className="w-12 h-12 text-black" />
-                  <p className="text-black font-black text-3xl uppercase tracking-tight">{dniStatus.name}</p>
-                  <p className="text-black/70 font-bold text-sm">{dniStatus.ticket}</p>
-                  <p className="text-black/50 font-mono text-xs">CC {dniStatus.dni}</p>
-                  {dniStatus.courtesyKind === 'PERSONAL' && (
-                    <p className="bg-black/80 text-white font-black text-xs uppercase tracking-widest px-3 py-1.5 rounded-lg">Cortesía personal · verifica la cédula</p>
-                  )}
-                  {dniStatus.courtesyKind === 'LIBRE' && (
-                    <p className="bg-black/60 text-white font-black text-xs uppercase tracking-widest px-3 py-1.5 rounded-lg">Cortesía libre</p>
-                  )}
-                  <p className="text-black font-black text-xl mt-1">✅ ENTRADA VÁLIDA — QUEMADA</p>
-                </div>
-              )}
-              {dniStatus.type === 'already_used' && (
-                <div className="mt-3 p-5 rounded-2xl border-4 border-red-600 bg-red-600 animate-in zoom-in-95 duration-200 flex flex-col items-center gap-2">
-                  <ShieldAlert className="w-12 h-12 text-white" />
-                  <p className="text-white font-black text-xl uppercase text-center">⛔ YA UTILIZADA</p>
-                  <p className="text-white/80 text-sm text-center font-bold">{dniStatus.message}</p>
-                </div>
-              )}
-              {dniStatus.type === 'not_found' && (
-                <div className="mt-3 p-5 rounded-2xl border-4 border-orange-500 bg-orange-500/20 animate-in zoom-in-95 duration-200 flex flex-col items-center gap-2">
-                  <XCircle className="w-12 h-12 text-orange-400" />
-                  <p className="text-orange-400 font-black text-xl uppercase text-center">⚠️ NO ENCONTRADA</p>
-                  <p className="text-zinc-300 text-sm text-center">{dniStatus.message}</p>
-                </div>
-              )}
-              {dniStatus.type === 'error' && (
-                <div className="mt-3 p-5 rounded-2xl border-4 border-amber-400 bg-amber-400/20 animate-in zoom-in-95 duration-200 flex flex-col items-center gap-2">
-                  <WifiOff className="w-12 h-12 text-amber-400" />
-                  <p className="text-amber-400 font-black text-xl uppercase text-center">NO SE PUDO VERIFICAR</p>
-                  <p className="text-zinc-300 text-sm text-center">{dniStatus.message}</p>
-                </div>
-              )}
-            </div>
+            {dniPanel}
 
             {/* BUSCAR POR CÓDIGO DE CARNÉ */}
             <div className="bg-zinc-900/80 border border-zinc-700 rounded-2xl p-5">
