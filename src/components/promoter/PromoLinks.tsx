@@ -5,6 +5,7 @@ import { Copy, MessageCircle, AlertTriangle } from 'lucide-react';
 import { discountedTotal } from '@/lib/promoter-tiers';
 import { codesForEvent } from '@/lib/promoter-codes';
 import { isEventSalesClosed, isFreeStage, pickStage } from '@/lib/sale-stage';
+import { isPack } from '@/lib/ticket-pack';
 import { buildPromoLinkMessage, linkState, promoLinkUrl } from '@/lib/promo-links';
 import { whatsappLink } from '@/lib/whatsapp';
 
@@ -56,7 +57,7 @@ export default function PromoLinks({ events, codes }: { events: any[]; codes: an
         {list.map(({ ev, evCodes }) => {
           const tickets: any[] = Array.isArray(ev.ticket_types) ? ev.ticket_types : [];
           const allFree = tickets.length > 0 && tickets.every((t) => isFreeStage(t));
-          const stage = pickStage<any>(tickets);
+          const stage = pickStage<any>(tickets.filter((t) => !isPack(t)));
           const current = stage.current;
           const noStageNotice = (() => {
             if (current) return '';

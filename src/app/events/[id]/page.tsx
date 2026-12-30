@@ -5,6 +5,7 @@ import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import EventDetailClient from './EventDetailClient';
 import { flyerAbsoluteUrl } from '@/lib/flyers';
+import { packSize, singlesFirst } from '@/lib/ticket-pack';
 
 const API      = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3001';
 const SITE_URL = 'https://kasadelsol.co';
@@ -78,7 +79,7 @@ export default async function EventPage({ params }: { params: { id: string } }) 
     (t: any) => t.available > 0 && (!t.sale_end || new Date(t.sale_end) > new Date())
   );
   const minPrice = activeTickets.length
-    ? Math.min(...activeTickets.map((t: any) => t.price))
+    ? Math.min(...singlesFirst<any>(activeTickets).map((t: any) => t.price))
     : null;
 
   // ── JSON-LD: schema.org Event ────────────────────────────────────────────
@@ -118,7 +119,7 @@ export default async function EventPage({ params }: { params: { id: string } }) 
       offers: activeTickets.map((t: any) => ({
         '@type':         'Offer',
         name:            t.name,
-        price:           t.price,
+        price:           t.price * packSize(t),
         priceCurrency:   'COP',
         availability:    t.available > 0
           ? 'https://schema.org/InStock'

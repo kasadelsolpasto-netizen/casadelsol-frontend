@@ -10,6 +10,7 @@ import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { useGoogleReCaptcha } from 'react-google-recaptcha-v3';
 import { useSearchParams } from 'next/navigation';
 import { discountedTotal } from '@/lib/promoter-tiers';
+import { packSize, sellable } from '@/lib/ticket-pack';
 
 interface CheckoutWizardProps {
   isOpen: boolean;
@@ -25,10 +26,21 @@ type Step = 'auth' | 'quantity' | 'attendees' | 'confirm';
 
 const EMPTY_ATTENDEE = () => ({ attendee_name: '', attendee_dni: '', attendee_email: '' });
 
+/** Lista inicial de asistentes: el comprador primero y, si es un combo, los demás en blanco. */
+const startAttendees = (size: number, buyer?: { name?: string; email?: string } | null) =>
+  Array.from({ length: size }, (_, i) =>
+    i === 0 && buyer
+      ? { attendee_name: buyer.name || '', attendee_dni: '', attendee_email: buyer.email || '' }
+      : EMPTY_ATTENDEE()
+  );
+
 export default function CheckoutWizard({
   isOpen, onClose, ticketType, onLaunchWompi, isLoading, error
 }: CheckoutWizardProps) {
   const [step, setStep] = useState<Step>('auth');
+  // Combo («Combo 4 entradas»): se compra de `pack` en `pack`. En una etapa normal es 1.
+  const pack = packSize(ticketType);
+  const maxQty = ticketType?.available ? sellable(ticketType) : 10;
   const { executeRecaptcha } = useGoogleReCaptcha();
   const hasSiteKey = !!process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
 
@@ -91,14 +103,14 @@ export default function CheckoutWizard({
     if (token) {
       try {
         const u = JSON.parse(localStorage.getItem('kasa_user') || 'null');
-        setAttendees([{ attendee_name: u?.name || '', attendee_dni: '', attendee_email: u?.email || '' }]);
-        setQuantity(1);
+        setAttendees(startAttendees(pack, u));
+        setQuantity(pack);
         setStep('quantity');
       } catch { setStep('auth'); }
     } else {
       setStep('auth');
-      setQuantity(1);
-      setAttendees([EMPTY_ATTENDEE()]);
+      setQuantity(pack);
+      setAttendees(startAttendees(pack));
     }
   }, [isOpen]);
 
@@ -126,9 +138,12 @@ export default function CheckoutWizard({
     Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(n);
   
   const baseTotalPrice = (ticketType?.price || 0) * attendees.length;
-  const totalPrice = discount ? baseTotalPrice * (1 - discount.perc / 100) : baseTotalPrice;
+  // El combo ya trae su rebaja: un código con descuento no se suma (uno de 0 % sí va, para que la venta quede a nombre del promotor).
+  const codeBlocked = pack > 1 && !!discount && discount.perc > 0;
+  const perc = discount && !codeBlocked ? discount.perc : 0;
+  const totalPrice = baseTotalPrice * (1 - perc / 100);
   // El servidor no parte una compra entre escalones: si piden más de lo que queda, se avisa antes de pagar.
-  const tierOverflow = discount?.remaining != null && attendees.length > discount.remaining;
+  const tierOverflow = !codeBlocked && discount?.remaining != null && attendees.length > discount.remaining;
 
   // ─── VALIDATE PROMO ────────────────────────────────────────────────────────
   const validatePromo = async () => {
@@ -211,7 +226,8 @@ export default function CheckoutWizard({
       const data = await r.json();
       setAuthCookie(data.access_token);
       localStorage.setItem('kasa_user', JSON.stringify(data.user));
-      setAttendees([{ attendee_name: data.user?.name || '', attendee_dni: '', attendee_email: data.user?.email || '' }]);
+      setAttendees(startAttendees(pack, data.user));
+      setQuantity(pack);
       setStep('quantity');
     } catch (err: any) {
       setAuthError(err.message);
@@ -407,22 +423,22 @@ export default function CheckoutWizard({
               </div>
 
               {/* Ticket info pill */}
-              <div className="flex items-center justify-between bg-black/60 border border-zinc-800 rounded-xl px-4 py-3 mb-5">
+              <div className="flex items-center justify-between gap-3 bg-black/60 border border-zinc-800 rounded-xl px-4 py-3 mb-5">
                 <span className="text-zinc-300 text-sm font-bold">{ticketType?.name}</span>
                 <div className="text-right">
-                  {discount && discount.perc > 0 && (
+                  {perc > 0 && (
                     <span className="text-zinc-500 line-through text-xs font-bold mr-2">{fmt(ticketType?.price)}</span>
                   )}
                   <span className="text-white font-black">
-                    {fmt(discount && discount.perc > 0 ? discountedTotal(ticketType?.price || 0, discount.perc, 1) : ticketType?.price)}
+                    {fmt(perc > 0 ? discountedTotal(ticketType?.price || 0, perc, 1) : (ticketType?.price || 0) * pack)}
                   </span>
-                  <span className="text-zinc-600 text-xs ml-1">c/u</span>
+                  <span className="text-zinc-600 text-xs ml-1">{pack > 1 ? 'por combo' : 'c/u'}</span>
                 </div>
               </div>
 
               {/* Big quantity selector */}
               <div className="flex items-stretch bg-black border border-zinc-800 rounded-xl overflow-hidden mb-5">
-                <button onClick={() => setQuantity(q => Math.max(1, q - 1))} disabled={quantity <= 1}
+                <button onClick={() => setQuantity(q => Math.max(pack, q - pack))} disabled={quantity <= pack}
                   className="flex-1 text-3xl font-black text-white hover:bg-zinc-900 transition-colors disabled:opacity-25 active:scale-95 py-5 border-r border-zinc-800">
                   −
                 </button>
@@ -431,9 +447,14 @@ export default function CheckoutWizard({
                   <span className="text-[10px] text-zinc-600 uppercase tracking-widest mt-1">
                     {quantity === 1 ? 'entrada' : 'entradas'}
                   </span>
+                  {pack > 1 && (
+                    <span className="text-[10px] text-neon-green font-black uppercase tracking-widest mt-1">
+                      {quantity / pack === 1 ? '1 combo' : `${quantity / pack} combos`}
+                    </span>
+                  )}
                 </div>
-                <button onClick={() => setQuantity(q => Math.min(q + 1, ticketType?.available || 10))}
-                  disabled={quantity >= (ticketType?.available || 10)}
+                <button onClick={() => setQuantity(q => Math.min(q + pack, maxQty))}
+                  disabled={quantity + pack > maxQty}
                   className="flex-1 text-3xl font-black text-white hover:bg-zinc-900 transition-colors disabled:opacity-25 active:scale-95 py-5 border-l border-zinc-800">
                   +
                 </button>
@@ -443,7 +464,7 @@ export default function CheckoutWizard({
               <div className="flex justify-between items-center bg-neon-green/5 border border-neon-green/20 rounded-xl px-4 py-3.5 mb-5">
                 <span className="text-zinc-300 text-sm font-bold uppercase tracking-widest">Total</span>
                 <span className="text-right">
-                  {discount && discount.perc > 0 && (
+                  {perc > 0 && (
                     <span className="block text-zinc-500 line-through text-xs font-bold">{fmt(baseTotalPrice)}</span>
                   )}
                   <span className="block text-neon-green font-black text-xl">{fmt(totalPrice)}</span>
@@ -532,7 +553,7 @@ export default function CheckoutWizard({
                 </div>
                 <div>
                   <h2 className="text-base font-black text-white uppercase tracking-widest leading-none">Revisa tu compra</h2>
-                  <p className="text-[11px] text-zinc-500 uppercase tracking-widest mt-0.5">Edita o elimina antes de pagar</p>
+                  <p className="text-[11px] text-zinc-500 uppercase tracking-widest mt-0.5">{pack > 1 ? 'Edita los datos antes de pagar' : 'Edita o elimina antes de pagar'}</p>
                 </div>
               </div>
 
@@ -583,8 +604,8 @@ export default function CheckoutWizard({
                             title="Editar">
                             {isExpanded ? <ChevronUp className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
                           </button>
-                          {/* Delete — only if more than 1 */}
-                          {attendees.length > 1 && (
+                          {/* Delete — only if more than 1 (un combo no se parte: se cambia la cantidad) */}
+                          {pack === 1 && attendees.length > 1 && (
                             <button
                               onClick={() => { setDeleteConfirmIdx(isPendingDelete ? null : idx); setExpandedIdx(null); }}
                               className={`p-2 rounded-lg transition-colors ${isPendingDelete ? 'bg-red-500/20 text-red-400' : 'text-zinc-600 hover:text-red-400 hover:bg-red-500/10'}`}
@@ -644,7 +665,7 @@ export default function CheckoutWizard({
               </div>
 
               {/* Add another attendee button */}
-              {attendees.length < (ticketType?.available || 10) && (
+              {pack === 1 && attendees.length < (ticketType?.available || 10) && (
                 <button
                   onClick={() => {
                     const next = [...attendees, EMPTY_ATTENDEE()];
@@ -669,7 +690,7 @@ export default function CheckoutWizard({
                     <CheckCircle className="w-4 h-4 text-neon-green shrink-0" />
                     <span className="flex-1 text-neon-green font-black text-sm uppercase font-mono tracking-widest">{promoCode}</span>
                     <span className="text-neon-green text-xs font-black">
-                      {discount.perc > 0 ? `−${discount.perc}%` : '✓ Vinculado'}
+                      {codeBlocked ? 'No se suma' : discount.perc > 0 ? `−${discount.perc}%` : '✓ Vinculado'}
                     </span>
                     <button
                       type="button"
@@ -704,7 +725,10 @@ export default function CheckoutWizard({
                   </div>
                 )}
                 {promoError && <p className="text-red-400 text-xs mt-2 font-bold">{promoError}</p>}
-                {discount && discount.remaining != null && (
+                {codeBlocked && (
+                  <p className="text-xs mt-2 font-bold text-zinc-500">El combo ya trae su descuento: este código no se suma.</p>
+                )}
+                {discount && !codeBlocked && discount.remaining != null && (
                   <p className={`text-xs mt-2 font-bold ${tierOverflow ? 'text-yellow-300' : 'text-zinc-500'}`}>
                     {tierOverflow
                       ? `Con este código solo ${discount.remaining === 1 ? 'queda 1 entrada' : `quedan ${discount.remaining} entradas`} al ${discount.perc}% de descuento. Reduce la cantidad a ${discount.remaining} (o menos) y haz otra compra por el resto.`
@@ -716,10 +740,10 @@ export default function CheckoutWizard({
               {/* Total bar */}
               <div className="flex justify-between items-center bg-neon-green/5 border border-neon-green/20 rounded-xl px-4 py-3.5 mb-4">
                 <div>
-                  <p className="text-zinc-500 text-[10px] uppercase tracking-widest">{attendees.length}× {ticketType?.name}</p>
+                  <p className="text-zinc-500 text-[10px] uppercase tracking-widest">{attendees.length / pack}× {ticketType?.name}</p>
                   <div className="flex items-center gap-2">
                     <p className="text-white font-black text-lg leading-tight">{fmt(totalPrice)}</p>
-                    {discount && discount.perc > 0 && <p className="text-zinc-500 line-through text-xs font-bold">{fmt(baseTotalPrice)}</p>}
+                    {perc > 0 && <p className="text-zinc-500 line-through text-xs font-bold">{fmt(baseTotalPrice)}</p>}
                   </div>
                 </div>
                 <button onClick={() => { setExpandedIdx(null); setDeleteConfirmIdx(null); setStep('quantity'); }}
@@ -738,7 +762,7 @@ export default function CheckoutWizard({
                   onClick={async () => {
                     if (!executeRecaptcha) return;
                     const token = await executeRecaptcha('checkout');
-                    onLaunchWompi(attendees, hp, token, discount ? promoCode : undefined); 
+                    onLaunchWompi(attendees, hp, token, discount && !codeBlocked ? promoCode : undefined); 
                   }}
                   disabled={isLoading || !allConfirmValid || tierOverflow}
                   className="flex-1 py-4 rounded-xl bg-neon-green text-black font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 hover:shadow-[0_0_25px_rgba(57,255,20,0.45)] disabled:opacity-50 disabled:cursor-not-allowed group active:scale-[0.98]">

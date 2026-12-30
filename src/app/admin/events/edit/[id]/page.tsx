@@ -7,6 +7,7 @@ import { Image as ImageIcon, Upload, Plus, Trash2, ArrowLeft, Loader2, Save } fr
 import { AdminGuard } from '@/components/AdminGuard';
 import SeoPanel from '@/components/SeoPanel';
 import { formatProblems, validateEventForm } from '@/lib/event-form';
+import { isPack, packSize } from '@/lib/ticket-pack';
 import dynamic from 'next/dynamic';
 
 const RichEditor = dynamic(() => import('@/components/RichEditor'), { ssr: false, loading: () => (
@@ -355,6 +356,11 @@ export default function EditEventPage({ params }: { params: { id: string } }) {
                             <input type="number" className="w-full bg-zinc-900/50 rounded-xl py-3 px-4 text-xl font-black text-neon-green outline-none border border-zinc-800 focus:border-neon-green shadow-inner" 
                               value={t.price} onChange={e => handleTicketChange(index, 'price', e.target.value)} />
                           </div>
+                          {isPack(t) && (
+                            <p className="text-[10px] text-neon-green font-bold px-1">
+                              Precio por persona. Se vende de {packSize(t)} en {packSize(t)}: ${(Number(t.price) * packSize(t)).toLocaleString('es-CO')} el combo.
+                            </p>
+                          )}
                         </div>
 
                         <div className="md:col-span-4 space-y-2">

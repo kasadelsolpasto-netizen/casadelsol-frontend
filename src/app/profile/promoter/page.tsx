@@ -9,6 +9,7 @@ import { discountedTotal, formatTierDate, tierMessage, tierStatus } from '@/lib/
 import { buildTicketsMessage, ticketUrl, whatsappLink } from '@/lib/whatsapp';
 import { codesForEvent, pickPromoterCode } from '@/lib/promoter-codes';
 import { isEventSalesClosed, isFreeStage, pickStage } from '@/lib/sale-stage';
+import { isPack } from '@/lib/ticket-pack';
 import PromoLinks from '@/components/promoter/PromoLinks';
 import PromoterSummary from '@/components/promoter/PromoterSummary';
 import PromoterSales, { type SalesFilter } from '@/components/promoter/PromoterSales';
@@ -224,7 +225,7 @@ export default function PromoterDashboard() {
 
   const selectedEvent = events.find(e => e.id === selectedEventId);
   // El promotor no elige boleto: se vende la etapa que está abierta ahora (por fechas y cupos), igual que en la web.
-  const stage = selectedEvent ? pickStage<any>(selectedEvent.ticket_types) : null;
+  const stage = selectedEvent ? pickStage<any>((selectedEvent.ticket_types || []).filter((t: any) => !isPack(t))) : null;
   const selectedTicket: any = stage?.current ?? null;
   // Entrada de $0 (evento gratis): no hay nada que cobrar ni descuento que mostrar.
   const isFree: boolean = !!selectedTicket && isFreeStage(selectedTicket);
